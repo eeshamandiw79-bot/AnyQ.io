@@ -1,15 +1,168 @@
 <!DOCTYPE html>
-<html lang="en">
-    <head>
-        <meta charset="UTF-8" />
-        <title>Title</title>
-        <link rel="stylesheet" href="styles.css" />
-        <script src="script.js"></script>
-    </head>
-    <body>
-        <h1 class="title">Hello World</h1>
-        <div id="mainDiv">Hello Div</div>
-        <br />
-        <button onclick="buttonClicked()">Click me</button>
-    </body>
+<html lang="si">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AnyQ AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 font-sans h-screen flex overflow-hidden">
+
+    <!-- Sidebar -->
+    <div id="sidebar" class="w-64 bg-gray-950 flex flex-col justify-between border-r border-gray-800 transition-all duration-300 absolute md:relative z-20 h-full -translate-x-full md:translate-x-0">
+        <div class="p-4">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid fa-brain text-indigo-500 text-2xl"></i>
+                    <h1 class="text-xl font-bold tracking-wide text-white">AnyQ <span class="text-indigo-500">AI</span></h1>
+                </div>
+            </div>
+
+            <button id="new-chat-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg flex items-center justify-center space-x-2 transition">
+                <i class="fa-solid fa-plus"></i>
+                <span>New Chat</span>
+            </button>
+
+            <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mt-6 mb-3">Saved History</h2>
+            <div id="chat-history-list" class="space-y-1 overflow-y-auto max-h-[calc(100vh-220px)] pr-1"></div>
+        </div>
+    </div>
+
+    <!-- Main Chat Area -->
+    <div class="flex-1 flex flex-col h-full bg-gray-900">
+        <div class="bg-gray-950 p-4 border-b border-gray-800 flex items-center justify-between">
+            <h2 id="current-chat-title" class="text-lg font-semibold text-gray-200">New Chat</h2>
+            <span class="text-xs bg-emerald-900/50 text-emerald-300 px-2.5 py-1 rounded-full border border-emerald-700/50">
+                <i class="fa-solid fa-shield-halved mr-1"></i> Key Protected
+            </span>
+        </div>
+
+        <div id="chat-container" class="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+            <div id="welcome-screen" class="h-full flex flex-col items-center justify-center text-center p-4">
+                <i class="fa-solid fa-robot text-4xl text-indigo-500 mb-2"></i>
+                <h2 class="text-2xl font-bold text-white">Welcome to AnyQ AI</h2>
+                <p class="text-gray-400">Onema prashneyak methanin ahanna!</p>
+            </div>
+        </div>
+
+        <div class="p-4 bg-gray-950 border-t border-gray-800">
+            <div class="max-w-4xl mx-auto flex items-center bg-gray-900 border border-gray-700 rounded-xl p-2">
+                <textarea id="user-input" rows="1" placeholder="Loke thiyena onema prashneyak ahanna..." class="flex-1 bg-transparent text-gray-100 placeholder-gray-500 px-3 py-1 focus:outline-none resize-none"></textarea>
+                <button id="send-btn" class="bg-indigo-600 hover:bg-indigo-700 text-white p-2.5 rounded-lg ml-2">
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let chats = JSON.parse(localStorage.getItem('anyq_chats')) || [];
+        let currentChatId = null;
+
+        const chatContainer = document.getElementById('chat-container');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const newChatBtn = document.getElementById('new-chat-btn');
+        const chatHistoryList = document.getElementById('chat-history-list');
+        const welcomeScreen = document.getElementById('welcome-screen');
+
+        function init() {
+            renderHistory();
+            if (chats.length > 0) loadChat(chats[0].id);
+            else createNewChat();
+        }
+
+        function saveToStorage() {
+            localStorage.setItem('anyq_chats', JSON.stringify(chats));
+        }
+
+        function createNewChat() {
+            const newChat = { id: Date.now().toString(), title: "New Chat", messages: [] };
+            chats.unshift(newChat);
+            saveToStorage();
+            renderHistory();
+            loadChat(newChat.id);
+        }
+
+        function loadChat(chatId) {
+            currentChatId = chatId;
+            const chat = chats.find(c => c.id === chatId);
+            if (!chat) return;
+
+            document.getElementById('current-chat-title').textContent = chat.title;
+            chatContainer.innerHTML = '';
+
+            if (chat.messages.length === 0) chatContainer.appendChild(welcomeScreen);
+            else chat.messages.forEach(msg => appendMessageUI(msg.sender, msg.text));
+            renderHistory();
+        }
+
+        function renderHistory() {
+            chatHistoryList.innerHTML = '';
+            chats.forEach(chat => {
+                const item = document.createElement('div');
+                item.className = `p-2 rounded cursor-pointer ${chat.id === currentChatId ? 'bg-gray-800 text-indigo-400' : 'text-gray-400'}`;
+                item.textContent = chat.title;
+                item.onclick = () => loadChat(chat.id);
+                chatHistoryList.appendChild(item);
+            });
+        }
+
+        function appendMessageUI(sender, text) {
+            if (chatContainer.contains(welcomeScreen)) chatContainer.removeChild(welcomeScreen);
+
+            const isUser = sender === 'user';
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `flex ${isUser ? 'justify-end' : 'justify-start'} mb-4`;
+            msgDiv.innerHTML = `
+                <div class="max-w-[75%] rounded-2xl p-4 ${isUser ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-100'}">
+                    <div class="text-sm whitespace-pre-wrap">${text}</div>
+                </div>`;
+            chatContainer.appendChild(msgDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        async function sendMessage() {
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            const currentChat = chats.find(c => c.id === currentChatId);
+            currentChat.messages.push({ sender: 'user', text });
+            
+            if (currentChat.messages.length === 1) {
+                currentChat.title = text.length > 20 ? text.substring(0, 20) + '...' : text;
+            }
+
+            saveToStorage();
+            appendMessageUI('user', text);
+            userInput.value = '';
+
+            // Secure Backend Endpoint Call
+            try {
+                const res = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt: text })
+                });
+                const data = await res.json();
+                const aiResponse = res.ok ? data.reply : `Error: ${data.error}`;
+
+                currentChat.messages.push({ sender: 'ai', text: aiResponse });
+                saveToStorage();
+                appendMessageUI('ai', aiResponse);
+            } catch (err) {
+                appendMessageUI('ai', 'Network/Server Error occurred.');
+            }
+        }
+
+        sendBtn.addEventListener('click', sendMessage);
+        newChatBtn.addEventListener('click', createNewChat);
+        init();
+    </script>
+</body>
 </html>
