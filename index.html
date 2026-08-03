@@ -13,6 +13,23 @@
 </head>
 <body class="bg-gray-900 text-gray-100 font-sans h-screen flex overflow-hidden">
 
+    <!-- API Key Settings Modal -->
+    <div id="api-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-gray-950 border border-gray-800 p-6 rounded-2xl max-w-md w-full shadow-2xl">
+            <div class="flex items-center space-x-3 mb-4 text-indigo-400">
+                <i class="fa-solid fa-key text-2xl"></i>
+                <h3 class="text-xl font-bold text-white">Enter Gemini API Key</h3>
+            </div>
+            <p class="text-xs text-gray-400 mb-4">
+                Google AI Studio eken gaththa valid API Key eka danna. Meka oyage device eke (localStorage) pamanak safe wa store we.
+            </p>
+            <input type="password" id="user-api-key" placeholder="AIzaSy..." class="w-full bg-gray-900 border border-gray-700 text-white px-3 py-2 rounded-lg focus:outline-none focus:border-indigo-500 text-sm mb-4">
+            <button id="save-key-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 rounded-lg transition text-sm">
+                Save & Start Chatting
+            </button>
+        </div>
+    </div>
+
     <!-- Sidebar -->
     <div id="sidebar" class="w-64 bg-gray-950 flex flex-col justify-between border-r border-gray-800 transition-all duration-300 absolute md:relative z-20 h-full -translate-x-full md:translate-x-0">
         <div class="p-4">
@@ -22,14 +39,18 @@
                     <h1 class="text-xl font-bold tracking-wide text-white">AnyQ <span class="text-indigo-500">AI</span></h1>
                 </div>
             </div>
-
             <button id="new-chat-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg flex items-center justify-center space-x-2 transition">
                 <i class="fa-solid fa-plus"></i>
                 <span>New Chat</span>
             </button>
-
             <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mt-6 mb-3">Saved History</h2>
-            <div id="chat-history-list" class="space-y-1 overflow-y-auto max-h-[calc(100vh-220px)] pr-1"></div>
+            <div id="chat-history-list" class="space-y-1 overflow-y-auto max-h-[calc(100vh-250px)] pr-1"></div>
+        </div>
+        <div class="p-4 border-t border-gray-800">
+            <button id="change-key-btn" class="text-xs text-indigo-400 hover:underline flex items-center space-x-1">
+                <i class="fa-solid fa-gear"></i>
+                <span>Change API Key</span>
+            </button>
         </div>
     </div>
 
@@ -38,7 +59,7 @@
         <div class="bg-gray-950 p-4 border-b border-gray-800 flex items-center justify-between">
             <h2 id="current-chat-title" class="text-lg font-semibold text-gray-200">New Chat</h2>
             <span class="text-xs bg-emerald-900/50 text-emerald-300 px-2.5 py-1 rounded-full border border-emerald-700/50">
-                <i class="fa-solid fa-shield-halved mr-1"></i> Key Protected
+                <i class="fa-solid fa-shield-halved mr-1"></i> Ready
             </span>
         </div>
 
@@ -63,7 +84,12 @@
     <script>
         let chats = JSON.parse(localStorage.getItem('anyq_chats')) || [];
         let currentChatId = null;
+        let apiKey = localStorage.getItem('anyq_api_key') || '';
 
+        const apiModal = document.getElementById('api-modal');
+        const userApiKeyInput = document.getElementById('user-api-key');
+        const saveKeyBtn = document.getElementById('save-key-btn');
+        const changeKeyBtn = document.getElementById('change-key-btn');
         const chatContainer = document.getElementById('chat-container');
         const userInput = document.getElementById('user-input');
         const sendBtn = document.getElementById('send-btn');
@@ -71,7 +97,30 @@
         const chatHistoryList = document.getElementById('chat-history-list');
         const welcomeScreen = document.getElementById('welcome-screen');
 
+        function checkApiKey() {
+            if (apiKey) {
+                apiModal.classList.add('hidden');
+            } else {
+                apiModal.classList.remove('hidden');
+            }
+        }
+
+        saveKeyBtn.addEventListener('click', () => {
+            const val = userApiKeyInput.value.trim();
+            if (val) {
+                apiKey = val;
+                localStorage.setItem('anyq_api_key', apiKey);
+                apiModal.classList.add('hidden');
+            }
+        });
+
+        changeKeyBtn.addEventListener('click', () => {
+            userApiKeyInput.value = apiKey;
+            apiModal.classList.remove('hidden');
+        });
+
         function init() {
+            checkApiKey();
             renderHistory();
             if (chats.length > 0) loadChat(chats[0].id);
             else createNewChat();
@@ -106,7 +155,7 @@
             chatHistoryList.innerHTML = '';
             chats.forEach(chat => {
                 const item = document.createElement('div');
-                item.className = `p-2 rounded cursor-pointer ${chat.id === currentChatId ? 'bg-gray-800 text-indigo-400' : 'text-gray-400'}`;
+                item.className = `p-2 rounded cursor-pointer ${chat.id === currentChatId ? 'bg-gray-800 text-indigo-400 font-medium' : 'text-gray-400 hover:bg-gray-800/50'}`;
                 item.textContent = chat.title;
                 item.onclick = () => loadChat(chat.id);
                 chatHistoryList.appendChild(item);
@@ -131,6 +180,12 @@
             const text = userInput.value.trim();
             if (!text) return;
 
+            if (!apiKey) {
+                alert('Karunaakarala API Key eka enter karanna.');
+                checkApiKey();
+                return;
+            }
+
             const currentChat = chats.find(c => c.id === currentChatId);
             currentChat.messages.push({ sender: 'user', text });
             
@@ -142,27 +197,51 @@
             appendMessageUI('user', text);
             userInput.value = '';
 
-            // Secure Backend Endpoint Call
+            // Loading state
+            const loadingDiv = document.createElement('div');
+            loadingDiv.className = 'flex justify-start mb-4';
+            loadingDiv.id = 'loading';
+            loadingDiv.innerHTML = `<div class="bg-gray-800 text-gray-400 p-3 rounded-xl text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Thinking...</div>`;
+            chatContainer.appendChild(loadingDiv);
+
             try {
-                const res = await fetch('/api/chat', {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ prompt: text })
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text }] }]
+                    })
                 });
+                
                 const data = await res.json();
-                const aiResponse = res.ok ? data.reply : `Error: ${data.error}`;
+                document.getElementById('loading')?.remove();
 
-                currentChat.messages.push({ sender: 'ai', text: aiResponse });
-                saveToStorage();
-                appendMessageUI('ai', aiResponse);
+                if (res.ok && data.candidates?.[0]?.content?.parts?.[0]?.text) {
+                    const aiReply = data.candidates[0].content.parts[0].text;
+                    currentChat.messages.push({ sender: 'ai', text: aiReply });
+                    saveToStorage();
+                    appendMessageUI('ai', aiReply);
+                } else {
+                    const err = data.error?.message || 'Invalid API key or response error';
+                    appendMessageUI('ai', `Error: ${err}`);
+                }
             } catch (err) {
-                appendMessageUI('ai', 'Network/Server Error occurred.');
+                document.getElementById('loading')?.remove();
+                appendMessageUI('ai', 'Network Error: Check internet connection.');
             }
         }
 
         sendBtn.addEventListener('click', sendMessage);
         newChatBtn.addEventListener('click', createNewChat);
+        userInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
         init();
     </script>
 </body>
 </html>
+ 
